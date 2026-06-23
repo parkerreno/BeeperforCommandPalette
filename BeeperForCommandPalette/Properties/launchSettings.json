@@ -1,0 +1,11 @@
+{
+  "profiles": {
+    "BeeperForCommandPalette (Package)": {
+      "commandName": "MsixPackage",
+      "doNotLaunchApp": true
+    },
+    "BeeperForCommandPalette (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
