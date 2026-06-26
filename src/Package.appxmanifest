@@ -10,14 +10,12 @@
 
   <Identity
     Name="BeeperForCommandPalette"
-    Publisher="CN=BeeperForCommandPalette"
+    Publisher="CN=ParkerReno.net, O=ParkerReno.net, L=Woodinville, S=Washington, C=US, PostalCode=98077"
     Version="0.0.1.0" />
-  <!-- When you're ready to publish your extension, you'll need to change the
-       Publisher= to match your own identity -->
 
   <Properties>
     <DisplayName>Beeper for Command Palette</DisplayName>
-    <PublisherDisplayName>Parker Ciambrone</PublisherDisplayName>
+    <PublisherDisplayName>ParkerReno.net</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
 

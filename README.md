@@ -63,7 +63,8 @@ Then, in Command Palette, run **Reload** → "Reload Command Palette extensions"
 
 > To enable local signing on a new machine, regenerate the certificate:
 > ```powershell
-> $c = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=BeeperForCommandPalette" -CertStoreLocation Cert:\CurrentUser\My
+> $subject = "CN=ParkerReno.net, O=ParkerReno.net, L=Woodinville, S=Washington, C=US, PostalCode=98077"
+> $c = New-SelfSignedCertificate -Type CodeSigningCert -Subject $subject -CertStoreLocation Cert:\CurrentUser\My
 > [IO.File]::WriteAllBytes("src\BeeperForCommandPalette_TemporaryKey.pfx", $c.Export("Pfx",""))
 > ```
 > and update `<PackageCertificateThumbprint>` in the `.csproj` to `$c.Thumbprint`.
