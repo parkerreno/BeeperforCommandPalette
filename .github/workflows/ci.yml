@@ -32,10 +32,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
 
@@ -88,22 +88,32 @@ jobs:
           $enabled = -not [string]::IsNullOrEmpty("${{ secrets.AZURE_CLIENT_ID }}")
           "enabled=$($enabled.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
 
+      - name: Isolate NuGet config for signing
+        if: steps.signcfg.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          # Azure/artifact-signing-action installs its own NuGet dependencies with
+          # --add-source, which conflicts with package source mapping in repo config.
+          if (Test-Path nuget.config) {
+            Move-Item nuget.config nuget.config.build
+          }
+
       - name: Azure Trusted Signing
         if: steps.signcfg.outputs.enabled == 'true'
-        uses: Azure/artifact-signing-action@v2.0.0
+        uses: Azure/artifact-signing-action@v2
         with:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
           azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
           endpoint: ${{ vars.TRUSTED_SIGNING_ENDPOINT }}
-          trusted-signing-account-name: ${{ vars.TRUSTED_SIGNING_ACCOUNT }}
+          signing-account-name: ${{ vars.TRUSTED_SIGNING_ACCOUNT }}
           certificate-profile-name: ${{ vars.TRUSTED_SIGNING_PROFILE }}
           files-folder: ${{ github.workspace }}\dist
           files-folder-filter: msix
       # -----------------------------------------------------------------------------
 
       - name: Upload package artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: msix-${{ matrix.platform }}
           path: dist/*.msix
@@ -117,7 +127,7 @@ jobs:
 
     steps:
       - name: Download packages
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: dist
           pattern: msix-*
@@ -128,7 +138,7 @@ jobs:
         run: echo "semver=0.0.1-pre.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
       - name: Publish GitHub pre-release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ steps.version.outputs.semver }}
           name: v${{ steps.version.outputs.semver }}
@@ -141,7 +151,7 @@ jobs:
             - `BeeperForCommandPalette_0.0.1.${{ github.run_number }}_x64.msix`
             - `BeeperForCommandPalette_0.0.1.${{ github.run_number }}_ARM64.msix`
 
-            > These packages are unsigned until Azure Code Signing is configured in CI.
+            > When Azure Code Signing is not configured in CI, these packages are unsigned.
             > To sideload an unsigned build on a developer machine, install its certificate
             > or register the loose build output (see the README).
           files: dist/*.msix
