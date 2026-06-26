@@ -10,16 +10,15 @@
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
 
-    <!-- Map the selected Platform to a runtime identifier so single-file builds
-         (PublishSingleFile) resolve a RID without relying on a .pubxml publish
-         profile. The MSIX packaging/Deploy path sets the RID itself, so only apply
-         this when one hasn't already been provided. -->
+    <!-- Map the selected Platform to a runtime identifier without relying on a
+         .pubxml publish profile. The MSIX packaging/Deploy path sets the RID
+         itself, so only apply this when one hasn't already been provided. -->
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(Platform)' == 'x64'">win-x64</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
 
     <!-- The packaged COM server ships self-contained (the MSIX bundles the .NET
-         runtime). Setting this whenever a RID is resolved keeps single-file and
-         Release trimming (PublishTrimmed) valid, which the .pubxml profile used to do. -->
+         runtime). Setting this whenever a RID is resolved keeps Release trimming
+         (PublishTrimmed) valid, which the .pubxml profile used to do. -->
     <SelfContained Condition="'$(RuntimeIdentifier)' != ''">true</SelfContained>
 
     <EnableMsixTooling>true</EnableMsixTooling>
@@ -80,7 +79,10 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <PublishSingleFile>true</PublishSingleFile>
+    <!-- MSIX packaging uses build output, not publish output. A single-file apphost
+         produced during build can be packaged without the managed entry assembly,
+         so keep packaged builds multi-file. -->
+    <PublishSingleFile>false</PublishSingleFile>
     <IsAotCompatible>true</IsAotCompatible>
 
     <CsWinRTAotOptimizerEnabled>true</CsWinRTAotOptimizerEnabled>

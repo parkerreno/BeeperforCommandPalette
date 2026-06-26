@@ -77,6 +77,19 @@ jobs:
           $dest = "dist/BeeperForCommandPalette_${{ steps.version.outputs.package }}_${{ matrix.platform }}.msix"
           Copy-Item $msix.FullName $dest
           Write-Host "Collected $dest"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $dest).Path)
+          try {
+            $entries = $zip.Entries.FullName
+            foreach ($required in @("BeeperForCommandPalette.exe", "BeeperForCommandPalette.dll", "BeeperForCommandPalette.deps.json")) {
+              if ($entries -notcontains $required) {
+                throw "MSIX is missing required runtime file: $required"
+              }
+            }
+          }
+          finally {
+            $zip.Dispose()
+          }
 
       # --- Optional code signing (Azure Trusted Signing) ---------------------------
       # No-op until the Azure secrets/variables are configured. Until then, CI
