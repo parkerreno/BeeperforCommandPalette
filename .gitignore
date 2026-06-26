@@ -427,3 +427,7 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+
+# Local self-signed test signing certificate (regenerated per machine)
+*.pfx
+*.cer
