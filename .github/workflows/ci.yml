@@ -1,0 +1,148 @@
+name: CI
+
+# Builds the extension on every push/PR to main (CI), and publishes an
+# automatic GitHub pre-release with the MSIX packages on every push to main (CD).
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PROJECT: src/BeeperForCommandPalette.csproj
+  CONFIGURATION: Release
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }}
+    runs-on: windows-latest   # Windows Server 2025: ships .NET 10 SDK + Windows SDK 10.0.26100
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ x64, ARM64 ]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Compute version
+        id: version
+        shell: pwsh
+        run: |
+          $build = "${{ github.run_number }}"
+          "package=0.0.1.$build"     >> $env:GITHUB_OUTPUT
+          "semver=0.0.1-pre.$build"  >> $env:GITHUB_OUTPUT
+
+      - name: Stamp package version
+        shell: pwsh
+        run: |
+          $path = "src/Package.appxmanifest"
+          $xml = Get-Content $path -Raw
+          $xml = $xml -replace '(<Identity\b[^>]*?\bVersion=")[^"]*(")', "`${1}${{ steps.version.outputs.package }}`${2}"
+          Set-Content $path $xml -NoNewline
+          Write-Host "Stamped Identity version -> ${{ steps.version.outputs.package }}"
+
+      - name: Build MSIX package
+        shell: pwsh
+        run: |
+          dotnet build $env:PROJECT `
+            -c $env:CONFIGURATION `
+            -p:Platform=${{ matrix.platform }} `
+            -p:GenerateAppxPackageOnBuild=true `
+            -p:UapAppxPackageBuildMode=SideloadOnly `
+            -p:AppxBundle=Never
+          if ($LASTEXITCODE -ne 0) { throw "Build failed for ${{ matrix.platform }}" }
+
+      - name: Collect MSIX
+        shell: pwsh
+        run: |
+          $msix = Get-ChildItem -Path src/AppPackages -Recurse -Filter *.msix |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $msix) { throw "No .msix package was produced." }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $dest = "dist/BeeperForCommandPalette_${{ steps.version.outputs.package }}_${{ matrix.platform }}.msix"
+          Copy-Item $msix.FullName $dest
+          Write-Host "Collected $dest"
+
+      # --- Optional code signing (Azure Trusted Signing) ---------------------------
+      # No-op until the Azure secrets/variables are configured. Until then, CI
+      # produces unsigned packages. See README "Continuous delivery" for setup.
+      - name: Check signing configuration
+        id: signcfg
+        shell: pwsh
+        run: |
+          $enabled = -not [string]::IsNullOrEmpty("${{ secrets.AZURE_CLIENT_ID }}")
+          "enabled=$($enabled.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+      - name: Azure Trusted Signing
+        if: steps.signcfg.outputs.enabled == 'true'
+        uses: Azure/artifact-signing-action@v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.TRUSTED_SIGNING_ENDPOINT }}
+          trusted-signing-account-name: ${{ vars.TRUSTED_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.TRUSTED_SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}\dist
+          files-folder-filter: msix
+      # -----------------------------------------------------------------------------
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: msix-${{ matrix.platform }}
+          path: dist/*.msix
+          if-no-files-found: error
+
+  prerelease:
+    name: Publish pre-release
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: msix-*
+          merge-multiple: true
+
+      - name: Compute version
+        id: version
+        run: echo "semver=0.0.1-pre.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.semver }}
+          name: v${{ steps.version.outputs.semver }}
+          prerelease: true
+          generate_release_notes: true
+          body: |
+            Automated pre-release from commit ${{ github.sha }}.
+
+            **Packages**
+            - `BeeperForCommandPalette_0.0.1.${{ github.run_number }}_x64.msix`
+            - `BeeperForCommandPalette_0.0.1.${{ github.run_number }}_ARM64.msix`
+
+            > These packages are unsigned until Azure Code Signing is configured in CI.
+            > To sideload an unsigned build on a developer machine, install its certificate
+            > or register the loose build output (see the README).
+          files: dist/*.msix
+          fail_on_unmatched_files: true

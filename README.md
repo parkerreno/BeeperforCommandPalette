@@ -114,3 +114,32 @@ dotnet build .\src\BeeperForCommandPalette.csproj -c Debug -p:Platform=x64 `
 ```
 
 Building requires the Windows SDK (10.0.26100) and the .NET 10 SDK.
+
+## Continuous delivery
+
+`.github/workflows/ci.yml` runs on GitHub Actions (`windows-latest`, which ships the
+.NET 10 SDK and Windows SDK 10.0.26100):
+
+- **On every push or PR to `main`** — builds and packages the extension as an MSIX for
+  both **x64** and **ARM64** (Release, trimmed). This is the CI gate.
+- **On every push to `main`** — publishes an automatic GitHub **pre-release** tagged
+  `v0.0.1-pre.<run-number>`, attaching both MSIX packages. The package version is stamped
+  to `0.0.1.<run-number>` at build time (the committed manifest stays `0.0.1.0`).
+
+### Code signing in CI
+
+CI builds are **unsigned** by default (the local `.pfx` is never committed). The workflow
+includes a ready-to-enable [Azure Trusted Signing](https://learn.microsoft.com/azure/trusted-signing/)
+step that activates automatically once these repository **secrets** and **variables** are set:
+
+| Kind | Name | Description |
+|------|------|-------------|
+| Secret | `AZURE_TENANT_ID` | Entra tenant ID |
+| Secret | `AZURE_CLIENT_ID` | App registration client ID (presence of this enables signing) |
+| Secret | `AZURE_CLIENT_SECRET` | App registration client secret |
+| Variable | `TRUSTED_SIGNING_ENDPOINT` | e.g. `https://eus.codesigning.azure.net/` |
+| Variable | `TRUSTED_SIGNING_ACCOUNT` | Trusted Signing account name |
+| Variable | `TRUSTED_SIGNING_PROFILE` | Certificate profile name |
+
+Until then, prereleases are unsigned dev artifacts — install via the developer-mode
+register flow above, or sign locally with the test certificate.
